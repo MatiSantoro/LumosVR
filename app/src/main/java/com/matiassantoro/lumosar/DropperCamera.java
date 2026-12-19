@@ -16,8 +16,8 @@ import java.util.List;
 /** A new instance per pinch. All Camera2 state lives on the camera thread. */
 final class DropperCamera {
     // Horizon OS needs both to open a passthrough camera.
-    private static final String[] PERMISSIONS = {
-        android.Manifest.permission.CAMERA, "horizonos.permission.HEADSET_CAMERA"};
+    static final String HEADSET_CAMERA = "horizonos.permission.HEADSET_CAMERA";
+    private static final String[] PERMISSIONS = {android.Manifest.permission.CAMERA, HEADSET_CAMERA};
     static final int REQUEST = 81;
     private static final CameraCharacteristics.Key<Integer> SOURCE =
         new CameraCharacteristics.Key<>("com.meta.extra_metadata.camera_source", Integer.class);

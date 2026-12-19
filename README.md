@@ -159,7 +159,7 @@ For example, a [Home Assistant REST API](https://developers.home-assistant.io/do
 
 At launch, select **Philips Hue**, **WiZ** or **Demo**. The provider list and connection flows live in [LightProviderRegistry](app/src/main/java/com/matiassantoro/lumosar/LightProviderRegistry.java). Providers implement [LightProvider](app/src/main/java/com/matiassantoro/lumosar/LightProvider.java); adding another brand means implementing discovery, state reads and commands for that brand's API, then registering its setup flow. Smart lights do not share one universal discovery or pairing protocol.
 
-Lumos opens as a regular panel where you pick the provider, pair the Hue Bridge or name WiZ lights, and then switches to the room view. WiZ does not share the names set in its app; include Cuarto, Habitación, Farol, Patio or Jardín in a name to target it by voice.
+Lumos opens as a regular panel where you pick the provider, pair the Hue Bridge or name WiZ lights, and then switches to the room view. Later launches connect to the saved provider after a moment; the panel also offers any missing camera or microphone permission. WiZ does not share the names set in its app; include Cuarto, Habitación, Farol, Patio or Jardín in a name to target it by voice.
 
 ### Philips Hue
 

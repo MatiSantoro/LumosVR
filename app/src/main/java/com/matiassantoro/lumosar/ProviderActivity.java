@@ -25,7 +25,43 @@ public final class ProviderActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        String saved = getSharedPreferences("providers", MODE_PRIVATE).getString("selected", "");
+        if (saved.equals("hue") && hueReady()) connectSaved("Philips Hue", this::connectHue);
+        else if (saved.equals("wiz")) connectSaved("WiZ", () -> launch("wiz"));
+        else showChooser();
+    }
+
+    private boolean hueReady() {
+        try { return HueBridgeProvider.configured(this) != null; }
+        catch (Exception e) { return false; }
+    }
+
+    /** Goes straight to the room, leaving a moment to change provider or fix a permission. */
+    private void connectSaved(String title, Runnable connect) {
+        newScreen("Conectando con " + title + "…");
+        int ticket = screen;
+        button("Cambiar proveedor o permisos", this::showChooser);
+        content.postDelayed(() -> { if (ticket == screen) connect.run(); }, 2500);
+    }
+
+    private List<String> missingPermissions() {
+        List<String> missing = new ArrayList<>();
+        for (String name : new String[]{android.Manifest.permission.CAMERA, DropperCamera.HEADSET_CAMERA,
+                android.Manifest.permission.RECORD_AUDIO})
+            if (checkSelfPermission(name) != android.content.pm.PackageManager.PERMISSION_GRANTED) missing.add(name);
+        return missing;
+    }
+
+    private void openPermissionSettings() {
+        startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.fromParts("package", getPackageName(), null)));
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
         showChooser();
+        if (!missingPermissions().isEmpty())
+            text("Sigue faltando un permiso. Activalo en los ajustes de la app.", 16);
     }
 
     @Override public void onDestroy() {
@@ -80,6 +116,12 @@ public final class ProviderActivity extends Activity {
             HueBridgeProvider.forget(this);
             connectHue();
         });
+        if (!missingPermissions().isEmpty()) {
+            text("Faltan permisos para la lupa o la voz.", 16);
+            button("Habilitar cámara y micrófono",
+                () -> requestPermissions(missingPermissions().toArray(new String[0]), 1));
+            button("Abrir ajustes de Lumos", this::openPermissionSettings);
+        }
     }
 
     private void showProgress(String title, String message) {
