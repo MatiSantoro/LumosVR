@@ -231,22 +231,36 @@ static void testDimmer() {
     // Raising the hand no longer changes anything.
     h.pos.y = h.tip.y = .2f;
     assert(step(.35f).index == -1 && !g.dimmer.active);
-    turn(38);
+    turn(24);
     h.knuckles = (lamps[1].pos - h.pos).unit();
     auto a = step(.4f);
-    assert(a.index == Action::Dim && a.lamp == 0 && a.value == 83);
+    assert(a.index == Action::Dim && a.lamp == 0 && a.value == 76);
     assert(g.dimmer.at.y == 0);
-    // Turning back past the start lowers it, adding up across many frames.
-    for (float d = 20; d >= -100; d -= 20) {
+    // Past the top, turning back answers at once: there is no slack to unwind.
+    turn(90);
+    step(.45f);
+    assert(g.dimmer.value == 100);
+    turn(70);
+    step(.46f);
+    assert(g.dimmer.value == 67);
+    // A comfortable turn of about 70 degrees covers the whole range.
+    for (float d = 50; d >= -10; d -= 20) {
         turn(d);
-        step(.4f + (38 - d) * .001f);
+        step(.47f + (70 - d) * .001f);
     }
     assert(g.dimmer.value == 1);
+    turn(-40);
+    step(.56f);
+    turn(-20);
+    step(.57f);
+    assert(g.dimmer.value == 34);
+    turn(-60);
+    step(.58f);
     turn(-200);
     step(.6f);
     turn(-190);
     step(.62f);
-    assert(g.dimmer.value == 1);
+    assert(g.dimmer.value == 18);  // ten degrees back up from the bottom
     h.pinch = false;
     step(.64f);
     assert(g.dimmer.lamp < 0);

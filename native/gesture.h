@@ -25,6 +25,7 @@ struct Gesture {
     struct Dimmer {
         int lamp = -1, initial = 0, value = 0, sent = 0;
         float since = 0, last = -1, turn = 0;  // radians turned since the pinch
+        float position = 0;  // unrounded level, held inside the range
         bool active = false;
         V at;  // where the pinch began, so the gauge does not ride along with the hand
         V axis, palm;  // the knob's axis and the palm direction on the previous frame
@@ -334,15 +335,23 @@ struct Gesture {
                 // Roll around the forearm, summed per frame so it never wraps around.
                 V before = dimmer.palm - dimmer.axis * dimmer.palm.dot(dimmer.axis);
                 V now = h.normal - dimmer.axis * h.normal.dot(dimmer.axis);
+                float step = 0;
                 if (before.length() > .3f && now.length() > .3f)
-                    dimmer.turn += atan2f(before.cross(now).dot(dimmer.axis), before.dot(now));
+                    step = atan2f(before.cross(now).dot(dimmer.axis), before.dot(now));
+                dimmer.turn += step;
                 dimmer.palm = h.normal;
                 constexpr float still = .14f;  // 8 degrees of tremor
-                dimmer.active |= t - dimmer.since >= .22f && fabsf(dimmer.turn) > still;
+                constexpr float perRadian = 95;  // about 60 degrees covers the whole range
                 if (dimmer.active) {
-                    // A quarter turn covers the whole range.
-                    float travel = copysignf(std::max(0.f, fabsf(dimmer.turn) - still), dimmer.turn);
-                    dimmer.value = std::clamp(dimmer.initial + int(roundf(travel * 63.66f)), 1, 100);
+                    dimmer.position += step * perRadian;
+                } else if (t - dimmer.since >= .22f && fabsf(dimmer.turn) > still) {
+                    dimmer.active = true;
+                    dimmer.position = dimmer.initial + copysignf(fabsf(dimmer.turn) - still, dimmer.turn) * perRadian;
+                }
+                if (dimmer.active) {
+                    // Clamping what accumulates lets a reversed turn act immediately at either end.
+                    dimmer.position = std::clamp(dimmer.position, 1.f, 100.f);
+                    dimmer.value = int(roundf(dimmer.position));
                     if (t - dimmer.last >= .15f && std::abs(dimmer.sent - dimmer.value) >= 2) {
                         dimmer.last = t;
                         dimmer.sent = dimmer.value;
