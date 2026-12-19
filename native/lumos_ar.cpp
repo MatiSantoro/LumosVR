@@ -527,10 +527,15 @@ struct LumosAR {
             const auto& l = lights[d.lamp];
             float size = std::clamp((l.pos - head).length() * .032f, .035f, .14f);
             draw.sprite(l.pos, size, l.rgb, .85f, 2);
-            V base = d.at + right * (hands.primaryIndex() ? -.06f : .06f) - up * .055f;
-            for (int k = 0; k < 20; ++k)
-                draw.sprite(base + up * (.006f*k), .0032f, k*5 < d.value ? l.rgb : 0x686878, .95f, 3);
-            draw.sprite(base + up * (.00114f*d.value), .006f, 0xffffff, 1, 3);
+            // A dial above the pinch: dots fill clockwise and the white one marks the level.
+            V dial = d.at + up * .075f;
+            auto spot = [&](float amount) {
+                float a = (225 - 270 * amount) * 3.14159265f / 180;
+                return dial + right * (.042f * cosf(a)) + up * (.042f * sinf(a));
+            };
+            for (int k = 0; k <= 20; ++k)
+                draw.sprite(spot(k / 20.f), .0036f, k * 5 < d.value ? l.rgb : 0x686878, .95f, 3);
+            draw.sprite(spot(d.value / 100.f), .0075f, 0xffffff, 1, 3);
         }
         if (primary.pinch && gesture.pickedAt == t)
             modePinch = {};

@@ -24,9 +24,10 @@ struct Gesture {
     V flickHand;
     struct Dimmer {
         int lamp = -1, initial = 0, value = 0, sent = 0;
-        float height = 0, since = 0, last = -1;
+        float since = 0, last = -1, turn = 0;  // radians turned since the pinch
         bool active = false;
         V at;  // where the pinch began, so the gauge does not ride along with the hand
+        V axis, palm;  // the knob's axis and the palm direction on the previous frame
     } dimmer;
     struct Brush {
         float since = -1, entered = 0;
@@ -313,8 +314,10 @@ struct Gesture {
             int i = target >= 0 ? target : choose(h, head, forward, lights, false);
             if (i >= 0 && Stretch::lit(lights[i]) && lights[i].level > 0) {
                 int level = lights[i].level;
-                dimmer = {i, level, level, level, h.pos.y, t};
+                dimmer = {i, level, level, level, t};
                 dimmer.at = h.tip;
+                dimmer.axis = (h.knuckles.length() > .8f ? h.knuckles : h.ray).unit();
+                dimmer.palm = h.normal;
                 target = -1;
             }
         }
@@ -328,12 +331,18 @@ struct Gesture {
                 if (d.active && d.value != d.sent)
                     return {Action::Dim, d.value, {}, 0, i};
             } else {
-                float delta = h.pos.y - dimmer.height;
-                dimmer.active |= t - dimmer.since >= .22f && fabsf(delta) > .012f;
+                // Roll around the forearm, summed per frame so it never wraps around.
+                V before = dimmer.palm - dimmer.axis * dimmer.palm.dot(dimmer.axis);
+                V now = h.normal - dimmer.axis * h.normal.dot(dimmer.axis);
+                if (before.length() > .3f && now.length() > .3f)
+                    dimmer.turn += atan2f(before.cross(now).dot(dimmer.axis), before.dot(now));
+                dimmer.palm = h.normal;
+                constexpr float still = .14f;  // 8 degrees of tremor
+                dimmer.active |= t - dimmer.since >= .22f && fabsf(dimmer.turn) > still;
                 if (dimmer.active) {
-                    // 640 points per meter: 16 cm covers the whole range. The first 12 mm absorb tremor.
-                    float travel = copysignf(std::max(0.f, fabsf(delta) - .012f), delta);
-                    dimmer.value = std::clamp(dimmer.initial + int(roundf(travel * 640)), 1, 100);
+                    // A quarter turn covers the whole range.
+                    float travel = copysignf(std::max(0.f, fabsf(dimmer.turn) - still), dimmer.turn);
+                    dimmer.value = std::clamp(dimmer.initial + int(roundf(travel * 63.66f)), 1, 100);
                     if (t - dimmer.last >= .15f && std::abs(dimmer.sent - dimmer.value) >= 2) {
                         dimmer.last = t;
                         dimmer.sent = dimmer.value;

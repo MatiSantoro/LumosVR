@@ -216,26 +216,42 @@ static void testDimmer() {
     auto& h = hands.pose[hands.primaryIndex()];
     h.valid = h.open = true;
     h.knuckles = {0, 0, -1};
+    h.normal = {0, -1, 0};
     std::vector<Light> lamps = {{{0,0,-2}, 0xff1000, true, false, true, 50},
                                 {{1,0,-2}, 0x1111ff, true, false, true, 50}};
-    auto step = [&](float t) { return g.step(t, hands, {}, h.knuckles, lamps); };
+    auto step = [&](float t) { return g.step(t, hands, {}, {0,0,-1}, lamps); };
+    // Degrees turned like a volume knob, clockwise as the wearer sees it.
+    auto turn = [&](float degrees) {
+        float a = degrees * 3.14159265f / 180;
+        h.normal = {-sinf(a), -cosf(a), 0};
+    };
     step(0);
     h.pinch = true;
     assert(step(.1f).index == -1 && g.dimmer.lamp == 0);
-    h.pos.y = h.tip.y = .05f;
-    assert(step(.2f).index == -1);
+    // Raising the hand no longer changes anything.
+    h.pos.y = h.tip.y = .2f;
+    assert(step(.35f).index == -1 && !g.dimmer.active);
+    turn(38);
     h.knuckles = (lamps[1].pos - h.pos).unit();
     auto a = step(.4f);
-    // A few centimeters are enough, and the gauge stays where the pinch began.
-    assert(a.index == Action::Dim && a.lamp == 0 && a.value == 74);
+    assert(a.index == Action::Dim && a.lamp == 0 && a.value == 83);
     assert(g.dimmer.at.y == 0);
-    h.pos.y = -.3f;
-    assert(step(.45f).index == -1);
-    h.pinch = false;
-    a = step(.46f);
-    assert(a.index == Action::Dim && a.lamp == 0 && a.value == 1 && g.dimmer.lamp < 0);
-    h.pinch = true;
+    // Turning back past the start lowers it, adding up across many frames.
+    for (float d = 20; d >= -100; d -= 20) {
+        turn(d);
+        step(.4f + (38 - d) * .001f);
+    }
+    assert(g.dimmer.value == 1);
+    turn(-200);
     step(.6f);
+    turn(-190);
+    step(.62f);
+    assert(g.dimmer.value == 1);
+    h.pinch = false;
+    step(.64f);
+    assert(g.dimmer.lamp < 0);
+    h.pinch = true;
+    step(.8f);
     h.valid = false;
     assert(step(.9f).index == -1 && g.dimmer.lamp < 0);
 }
