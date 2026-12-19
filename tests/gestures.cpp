@@ -222,11 +222,13 @@ static void testDimmer() {
     step(0);
     h.pinch = true;
     assert(step(.1f).index == -1 && g.dimmer.lamp == 0);
-    h.pos.y = .1f;
+    h.pos.y = h.tip.y = .05f;
     assert(step(.2f).index == -1);
     h.knuckles = (lamps[1].pos - h.pos).unit();
     auto a = step(.4f);
-    assert(a.index == Action::Dim && a.lamp == 0 && a.value == 82);
+    // A few centimeters are enough, and the gauge stays where the pinch began.
+    assert(a.index == Action::Dim && a.lamp == 0 && a.value == 74);
+    assert(g.dimmer.at.y == 0);
     h.pos.y = -.3f;
     assert(step(.45f).index == -1);
     h.pinch = false;

@@ -527,7 +527,7 @@ struct LumosAR {
             const auto& l = lights[d.lamp];
             float size = std::clamp((l.pos - head).length() * .032f, .035f, .14f);
             draw.sprite(l.pos, size, l.rgb, .85f, 2);
-            V base = primary.tip + right * (hands.primaryIndex() ? -.06f : .06f) - up * .055f;
+            V base = d.at + right * (hands.primaryIndex() ? -.06f : .06f) - up * .055f;
             for (int k = 0; k < 20; ++k)
                 draw.sprite(base + up * (.006f*k), .0032f, k*5 < d.value ? l.rgb : 0x686878, .95f, 3);
             draw.sprite(base + up * (.00114f*d.value), .006f, 0xffffff, 1, 3);

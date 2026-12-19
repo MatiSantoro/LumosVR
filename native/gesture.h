@@ -26,6 +26,7 @@ struct Gesture {
         int lamp = -1, initial = 0, value = 0, sent = 0;
         float height = 0, since = 0, last = -1;
         bool active = false;
+        V at;  // where the pinch began, so the gauge does not ride along with the hand
     } dimmer;
     struct Brush {
         float since = -1, entered = 0;
@@ -313,6 +314,7 @@ struct Gesture {
             if (i >= 0 && Stretch::lit(lights[i]) && lights[i].level > 0) {
                 int level = lights[i].level;
                 dimmer = {i, level, level, level, h.pos.y, t};
+                dimmer.at = h.tip;
                 target = -1;
             }
         }
@@ -327,9 +329,11 @@ struct Gesture {
                     return {Action::Dim, d.value, {}, 0, i};
             } else {
                 float delta = h.pos.y - dimmer.height;
-                dimmer.active |= t - dimmer.since >= .22f && fabsf(delta) > .018f;
+                dimmer.active |= t - dimmer.since >= .22f && fabsf(delta) > .012f;
                 if (dimmer.active) {
-                    dimmer.value = std::clamp(dimmer.initial + int(roundf(delta * 320)), 1, 100);
+                    // 640 points per meter: 16 cm covers the whole range. The first 12 mm absorb tremor.
+                    float travel = copysignf(std::max(0.f, fabsf(delta) - .012f), delta);
+                    dimmer.value = std::clamp(dimmer.initial + int(roundf(travel * 640)), 1, 100);
                     if (t - dimmer.last >= .15f && std::abs(dimmer.sent - dimmer.value) >= 2) {
                         dimmer.last = t;
                         dimmer.sent = dimmer.value;
