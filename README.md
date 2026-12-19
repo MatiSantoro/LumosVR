@@ -29,7 +29,7 @@ You can also run each step separately.
 ```sh
 ./build.sh
 adb -d install -r app/build/outputs/apk/debug/app-debug.apk
-adb -d shell am start -n com.matiassantoro.lumosar/.MainActivity
+adb -d shell am start -n com.matiassantoro.lumosar/.ProviderActivity
 ```
 
 To open the app again, go to **Library → Unknown Sources → Lumos AR**. The app uses passthrough and boundaryless mode. Use a clear, well-lit space.
@@ -86,7 +86,7 @@ Use the main hand for the first three gestures. Keep the other hand away from th
 | Paint multiple lamps | With an orb already in hand, hold thumb and **index finger** together for 0.38 seconds. Sweep your knuckles across the lamps and pause briefly on each one. | A colored ray appears. Each available RGB lamp receives one command per stroke, even when initially off. Release to keep the orb. |
 | Generate a scene | With both hands empty, hold your **other hand closed below your mouth**, like a microphone. A brief touch of the pose starts listening; you can lower your hand right away. Wait for “Te escucho” and speak in Spanish. | Preview the colors on the mapped bulbs. Touch thumb to **index** on the main hand to confirm or on the other hand, after opening it, to cancel. The preview expires after 12 seconds. |
 
-Allow the headset camera and microphone on first use, then repeat the relevant gesture. The camera and microphone are only requested for their respective features. Frames and audio stay on the headset. Lumos stores no recordings. While debugging, each transcript and plan is written to the headset system log (tag `LumosVoice`).
+Allow the headset camera and microphone on first use, then repeat the relevant gesture. The camera and microphone are only requested for their respective features. Frames and audio stay on the headset. Lumos stores neither recordings nor transcripts; only timings are written to the headset log (tag `LumosVoice`).
 
 Try “Un bosque encantado en el jardín”, “Una película de terror en el cuarto” or “Un bar de Tokio después de la lluvia, sin tanto violeta”. After confirming a scene, try “Más cálido” or “Menos verde”. The previous scene is kept for the current session. Local voice timing is logged without the transcript. Room selection uses bulb names such as Cuarto and Farol. An unscoped scene can affect all mapped, visible, reachable RGB lamps. Check the preview before confirming.
 
@@ -155,13 +155,15 @@ For example, a [Home Assistant REST API](https://developers.home-assistant.io/do
 
 At launch, select **Philips Hue**, **WiZ** or **Demo**. The provider list and connection flows live in [LightProviderRegistry](app/src/main/java/com/matiassantoro/lumosar/LightProviderRegistry.java). Providers implement [LightProvider](app/src/main/java/com/matiassantoro/lumosar/LightProvider.java); adding another brand means implementing discovery, state reads and commands for that brand's API, then registering its setup flow. Smart lights do not share one universal discovery or pairing protocol.
 
+Lumos opens as a regular panel where you pick the provider, pair the Hue Bridge or name WiZ lights, and then switches to the room view. WiZ does not share the names set in its app; include Cuarto, Habitación, Farol, Patio or Jardín in a name to target it by voice.
+
 ### Philips Hue
 
 Lumos automatically searches the local network for a Hue Bridge using mDNS (`_hue._tcp`). After you press the Bridge’s physical button to pair, it reads the Bridge’s individual light resources through Hue CLIP v2. Color control is available for lights that report Hue’s `xy` color capability; other discovered lights can be represented as white/on/off lights.
 
 For setup, connect the Hue Bridge to the router by Ethernet and power it on. Connect Quest to the same local network, choose Philips Hue in Lumos, and press the Bridge’s round button when asked. Avoid guest Wi-Fi, client isolation or VLANs that block local discovery or HTTPS traffic. If several Bridges are found, Lumos currently tries the first one; it does not show a Bridge picker.
 
-After pairing, Lumos restarts and loads the Hue lights automatically. It encrypts the Bridge app key with Android Keystore on the headset. The Quest sends commands over HTTPS, and the Bridge communicates with its paired bulbs.
+After pairing, Lumos opens the room view and loads the Hue lights. If the router gives the Bridge a new address, Lumos finds it again by its ID; the panel can also pair it from scratch. It encrypts the Bridge app key with Android Keystore on the headset. The Quest sends commands over HTTPS, and the Bridge communicates with its paired bulbs.
 
 ### WiZ without a Bridge
 

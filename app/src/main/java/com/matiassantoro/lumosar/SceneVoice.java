@@ -195,7 +195,7 @@ final class SceneVoice {
             names[i] = home.lamps[index].light.name();
             if (last != null && index < previous.length) last[i] = previous[index];
         }
-        int[] colors = cloud ? SceneComposer.composeCloud(transcript, proposal, names)
+        int[] colors = cloud ? SceneComposer.composeCloud(transcript, proposal, names, last)
                              : SceneComposer.compose(transcript, proposal, names, last);
         if (colors == null) {
             app.toolNotice("Pedido cancelado o sin luces disponibles en esa zona.");

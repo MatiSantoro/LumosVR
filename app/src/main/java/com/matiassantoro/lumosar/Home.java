@@ -28,6 +28,7 @@ final class Home implements AutoCloseable {
     private final LightProvider provider;
     private final ScheduledExecutorService io = Executors.newScheduledThreadPool(3);
     private final AtomicBoolean observing = new AtomicBoolean();
+    private volatile Thread observer;
     volatile Lamp[] lamps;
     volatile boolean active;
     private volatile long lastFrame;
@@ -40,7 +41,11 @@ final class Home implements AutoCloseable {
         io.execute(this::discover);
     }
 
-    public void close() { io.shutdownNow(); }
+    public void close() {
+        io.shutdownNow();
+        Thread listening = observer;
+        if (listening != null) listening.interrupt();
+    }
 
     void identify(int i) {
         identifying = i;
@@ -80,13 +85,17 @@ final class Home implements AutoCloseable {
         unavailable = false;
         warningMessage = "";
         Log.i("LumosLights", "Loaded " + result.length + " lights from " + provider.displayName());
-        if(observing.compareAndSet(false,true))io.execute(()->{
+        if(observing.compareAndSet(false,true)){
+            observer = new Thread(()->{
             try { provider.observe(id->{
                 Lamp[] snapshot=lamps;
                 if(snapshot==null)return;
                 for(Lamp lamp:snapshot)if(lamp.light.id().equals(id)&&!io.isShutdown())io.execute(()->poll(lamp));
             }); } catch(Exception ignored) { /* Polling continues as the recovery path. */ }
-        });
+            }, "lights-observer");
+            observer.setDaemon(true);
+            observer.start();
+        }
     }
 
     private void poll(Lamp lamp) {

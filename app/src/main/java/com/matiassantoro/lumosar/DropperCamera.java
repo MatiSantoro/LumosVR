@@ -32,7 +32,6 @@ final class DropperCamera {
     private volatile int[] sample;
     private volatile long captured;
     private long started;
-    private boolean described;
 
     DropperCamera(MainActivity app, Handler worker) {
         this.app = app;
@@ -137,19 +136,6 @@ final class DropperCamera {
             Image.Plane[] p = frame.getPlanes();
             sample = ColorSample.loupe(plane(p[0]), plane(p[1]), plane(p[2]), frame.getWidth(), frame.getHeight());
             captured = now;
-            if (!described) {
-                described = true;
-                // Luma below 16 or above 235 means full range, which ColorSample would clip.
-                int low = 255, high = 0;
-                ColorSample.Plane luma = plane(p[0]);
-                for (int y = 0; y < frame.getHeight(); y += 4)
-                    for (int x = 0; x < frame.getWidth(); x += 4) {
-                        int value = luma.at(x, y);
-                        low = Math.min(low, value);
-                        high = Math.max(high, value);
-                    }
-                Log.i("LumosCamera", frame.getWidth() + "x" + frame.getHeight() + " luma " + low + ".." + high);
-            }
         } catch (RuntimeException e) { fail(); }
     }
 }

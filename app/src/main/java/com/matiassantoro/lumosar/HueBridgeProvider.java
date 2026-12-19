@@ -97,6 +97,19 @@ final class HueBridgeProvider implements LightProvider {
         return provider;
     }
 
+    /** The router may hand the Bridge a new address; follow it by its ID. */
+    static void followAddress(Context context, List<HueDiscovery.Bridge> found) {
+        SharedPreferences p=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
+        for(HueDiscovery.Bridge bridge:found)
+            if(bridge.id().equalsIgnoreCase(p.getString("bridge_id","")) && !bridge.ip().equals(p.getString("bridge_ip","")))
+                p.edit().putString("bridge_ip",bridge.ip()).commit();
+    }
+
+    static void forget(Context context) {
+        context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().clear().commit();
+        new java.io.File(context.getFilesDir(),"hue-bridge-root-ca.pem").delete();
+    }
+
     static HueBridgeProvider configured(Context context) throws Exception {
         Context app=context.getApplicationContext();
         SharedPreferences p=app.getSharedPreferences(PREFS,Context.MODE_PRIVATE);

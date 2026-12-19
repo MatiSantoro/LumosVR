@@ -98,7 +98,7 @@ final class SceneComposer {
     }
 
     // Colors come from the cloud model; the room still comes from the spoken words.
-    static int[] composeCloud(String speech, String reply, String[] names) {
+    static int[] composeCloud(String speech, String reply, String[] names, int[] previous) {
         if (!validCloud(reply)) return null;
         Set<String> words = new HashSet<>(Arrays.asList(clean(speech).split(" ")));
         if (has(words, "cancelar", "cancela", "apagar", "apaga")) return null;
@@ -109,9 +109,14 @@ final class SceneComposer {
         int level = Integer.parseInt(found.group(1));
         boolean bedroom = has(words, "cuarto", "habitacion", "dormitorio");
         boolean garden = has(words, "jardin", "faroles", "patio");
+        // A short "warmer" or "less green" adjusts the lamps of the last scene, not the whole home.
+        boolean adjusting = previous != null && !bedroom && !garden && !has(words, "todo", "todas")
+            && has(words, "mas", "menos") && words.size() <= 6;
         List<Integer> targets = new ArrayList<>();
-        for (int i = 0; i < names.length; i++)
+        for (int i = 0; i < names.length; i++) {
+            if (adjusting && (i >= previous.length || previous[i] <= 0)) continue;
             if (named(clean(names[i]), bedroom, garden)) targets.add(i);
+        }
         if (targets.isEmpty()) return null;
         int[] plan = new int[names.length];
         for (int n = 0; n < targets.size(); n++)

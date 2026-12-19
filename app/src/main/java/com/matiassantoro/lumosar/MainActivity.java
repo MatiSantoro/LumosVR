@@ -1,18 +1,11 @@
 package com.matiassantoro.lumosar;
 
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.graphics.*;
 import android.os.Bundle;
 import android.view.WindowManager;
 import android.util.Log;
 
-import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 public final class MainActivity extends Activity {
     static {
@@ -62,83 +55,51 @@ public final class MainActivity extends Activity {
                 : "Para tomar colores, habilitá la cámara del visor en los permisos de Lumos.");
         }
     }
-    private final ExecutorService setupIo = Executors.newSingleThreadExecutor();
+    static final String PROVIDER = "provider";
     private boolean xrStarted;
     private volatile boolean restartAfterXrExit;
+    private String providerId = "";
     private volatile boolean closing;
     private final Bitmap panel = Bitmap.createBitmap(512, 112, Bitmap.Config.ARGB_8888);
-    private volatile String setupMessage = "";
 
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        showProviderChooser();
+        providerId = requested(getIntent());
+        LightProvider provider = provider(providerId);
+        if (provider == null) {
+            startActivity(new android.content.Intent(this, ProviderActivity.class));
+            finish();
+            return;
+        }
+        startXR(provider);
     }
 
-    private void showProviderChooser() {
-        List<LightProviderRegistry.Entry> entries = LightProviderRegistry.entries();
-        String[] choices = entries.stream()
-            .map(entry -> entry.title() + " — " + entry.description())
-            .toArray(String[]::new);
-        String selected = getSharedPreferences("providers", MODE_PRIVATE).getString("selected", "hue");
-        AtomicInteger choice = new AtomicInteger(LightProviderRegistry.indexOf(selected));
-        new AlertDialog.Builder(this)
-            .setTitle("Conectar luces")
-            .setMessage("Elegí cómo conectar tus bombitas. Podés cambiar el proveedor cuando abras Lumos.")
-            .setSingleChoiceItems(choices, choice.get(), (dialog, which) -> choice.set(which))
-            .setNegativeButton("Salir", (dialog, which) -> finish())
-            .setPositiveButton("Conectar", (dialog, which) -> {
-                LightProviderRegistry.Entry entry = entries.get(choice.get());
-                getSharedPreferences("providers", MODE_PRIVATE).edit().putString("selected", entry.id()).apply();
-                entry.start(this);
-            })
-            .setCancelable(true)
-            .show();
+    private String requested(android.content.Intent intent) {
+        String id = intent.getStringExtra(PROVIDER);
+        return id != null ? id : getSharedPreferences("providers", MODE_PRIVATE).getString("selected", "hue");
     }
 
-    void connectDemo() { startXR(new DemoLights()); }
-
-    void connectHue() {
-        HueBridgeProvider provider = null;
-        try { provider = HueBridgeProvider.configured(this); }
-        catch (Exception e) { Log.e("Lumos AR", "Could not load the saved Hue Bridge configuration", e); }
-        if (provider == null) startHueSetup();
-        else startXR(provider);
+    /** Null when the choice still needs setup in ProviderActivity. */
+    private LightProvider provider(String id) {
+        if (id.equals("demo")) return new DemoLights();
+        if (id.equals("wiz")) return new WizProvider(this);
+        try { return HueBridgeProvider.configured(this); }
+        catch (Exception e) {
+            Log.e("Lumos AR", "Could not load the saved Hue Bridge configuration", e);
+            return null;
+        }
     }
 
-    void connectWiz() {
-        ProgressDialog progress = new ProgressDialog(this);
-        progress.setTitle("Buscando luces WiZ");
-        progress.setMessage("Buscando bombitas en la red local…");
-        progress.setIndeterminate(true);
-        progress.setCancelable(false);
-        progress.show();
-        setupIo.execute(() -> {
-            WizProvider provider = new WizProvider(this);
-            Exception failure = null;
-            try { provider.discover(); }
-            catch (Exception e) { failure = e; }
-            Exception error = failure;
-            runOnUiThread(() -> {
-                if (closing || isFinishing()) { progress.dismiss(); return; }
-                progress.dismiss();
-                if (error != null) {
-                    Log.w("Lumos AR", "WiZ discovery failed", error);
-                    new AlertDialog.Builder(this)
-                        .setTitle("No encontramos bombitas WiZ")
-                        .setMessage("Configurá las luces primero en la app WiZ. En la app WiZ, activá " +
-                            "Permitir comunicación local en Ajustes > Seguridad. Quest y las bombitas " +
-                            "deben estar en la misma red Wi-Fi, sin red de invitados ni aislamiento de dispositivos.")
-                        .setNegativeButton("Elegir otro proveedor", (dialog, which) -> showProviderChooser())
-                        .setPositiveButton("Reintentar", (dialog, which) -> connectWiz())
-                        .show();
-                    return;
-                }
-                setupMessage = "";
-                startXR(provider);
-            });
-        });
+    // A different provider chosen while the room is running needs a fresh XR session.
+    @Override
+    public void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        if (requested(intent).equals(providerId)) return;
+        setIntent(intent);
+        restartAfterXrExit = true;
+        finish();
     }
     @Override
     public void onResume() {
@@ -158,7 +119,6 @@ public final class MainActivity extends Activity {
         sample(false);
         cameraThread.quitSafely();
         voice.close();
-        setupIo.shutdownNow();
         if(home!=null)home.close();
         super.onDestroy();
     }
@@ -170,55 +130,17 @@ public final class MainActivity extends Activity {
         new Thread(this::runXR,"LumosAR-XR").start();
     }
 
-    private void startHueSetup() {
-        setupMessage="Buscando el Bridge Hue en la red local…";
-        setupIo.execute(()->{
-            while(!closing&&!setupIo.isShutdown()) {
-                List<HueDiscovery.Bridge> bridges;
-                try { bridges=HueDiscovery.find(this,5,TimeUnit.SECONDS); }
-                catch(Exception e) { bridges=List.of(); }
-                if(bridges.isEmpty()) {
-                    setupMessage="No encontramos el Bridge Hue. Revisá que Quest y Bridge estén en la misma red.";
-                    pauseSetup(10000);
-                    continue;
-                }
-                HueDiscovery.Bridge bridge=bridges.get(0);
-                setupMessage=bridges.size()==1
-                    ? "Bridge Hue encontrado. Presioná ahora el botón redondo del Bridge para vincularlo."
-                    : "Hay varios Bridges. Intentamos con "+bridge.id()+". Presioná su botón redondo ahora.";
-                try {
-                    HueBridgeProvider.pairAndStore(this,bridge.ip(),bridge.id(),getResources().openRawResource(R.raw.hue_bridge_roots));
-                    setupMessage="Bridge vinculado. Cargando tus luces…";
-                    runOnUiThread(this::restartWithHue);
-                    return;
-                } catch(Exception e) {
-                    Log.w("Lumos AR","Hue pairing attempt failed",e);
-                    setupMessage="No se pudo vincular. Presioná el botón redondo del Bridge; reintentaremos en unos segundos.";
-                    pauseSetup(10000);
-                }
-            }
-        });
-    }
-
-    private void pauseSetup(long ms) {
-        try { Thread.sleep(ms); } catch(InterruptedException e) { Thread.currentThread().interrupt(); }
-    }
-
     String setupMessage() {
-        return android.os.SystemClock.elapsedRealtime() < toolUntil ? toolMessage : setupMessage;
+        return android.os.SystemClock.elapsedRealtime() < toolUntil ? toolMessage : "";
     }
 
-    private void restartWithHue() {
-        restartAfterXrExit=true;
-        finish();
-    }
     void ended(String error) {
         runOnUiThread(() -> {
             if (!error.isEmpty())
                 Log.e("Lumos AR", error);
             if(restartAfterXrExit) {
                 restartAfterXrExit=false;
-                startActivity(new android.content.Intent(this,MainActivity.class));
+                startActivity(new android.content.Intent(getIntent()).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
                 return;
             }
             finish();

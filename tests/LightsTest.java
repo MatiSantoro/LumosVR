@@ -37,7 +37,7 @@ public class LightsTest {
         }
     }
 
-    private static final class TestLights implements LightProvider {
+    private static class TestLights implements LightProvider {
         final CountDownLatch reply = new CountDownLatch(1);
         final CountDownLatch verify = new CountDownLatch(1);
         volatile boolean sent;
@@ -127,21 +127,33 @@ public class LightsTest {
             assert r <= g || b <= g;
         }
         String doom = "Here you go:\n```json\n{\"colors\": [\"#004B23\",\"#008F4C\",\"#DCE6F2\"], \"level\": 55}\n```";
-        int[] cloud = SceneComposer.composeCloud("como Doctor Doom en mi habitación", doom, names);
+        int[] cloud = SceneComposer.composeCloud("como Doctor Doom en mi habitación", doom, names, null);
         assert cloud[0] == 0 && cloud[2] == 0 && cloud[4] == 0 && cloud[1] > 0 && cloud[3] > 0;
         // Colors arrive by importance: two lamps take the first two, never the two ends.
         String iron = "{\"colors\":[\"#FF0000\",\"#FFB300\",\"#0000FF\"],\"level\":100}";
-        int[] pair = SceneComposer.composeCloud("Iron Man en mi cuarto", iron, names);
+        int[] pair = SceneComposer.composeCloud("Iron Man en mi cuarto", iron, names, null);
         assert pair[1] == 0xff0000 && pair[3] == 0xffb300;
-        assert SceneComposer.composeCloud("Iron Man", iron, new String[]{"Cuarto"})[0] == 0xff0000;
-        int[] five = SceneComposer.composeCloud("Iron Man", iron, names);
+        assert SceneComposer.composeCloud("Iron Man", iron, new String[]{"Cuarto"}, null)[0] == 0xff0000;
+        int[] five = SceneComposer.composeCloud("Iron Man", iron, names, null);
         assert five[0] == 0xff0000 && five[2] == 0xffb300 && five[4] == 0x0000ff;
-        int[] everywhere = SceneComposer.composeCloud("sin tanto violeta, como Hulk", doom, names);
+        int[] everywhere = SceneComposer.composeCloud("sin tanto violeta, como Hulk", doom, names, null);
         for (int color : everywhere) assert color > 0;
-        assert SceneComposer.composeCloud("cancelar", doom, names) == null;
-        assert SceneComposer.composeCloud("como Hulk", "no sé", names) == null;
-        assert SceneComposer.composeCloud("como Hulk", doom.replace("55", "900"), names) != null;
+        assert SceneComposer.composeCloud("cancelar", doom, names, null) == null;
+        assert SceneComposer.composeCloud("como Hulk", "no sé", names, null) == null;
+        assert SceneComposer.composeCloud("como Hulk", doom.replace("55", "900"), names, null) != null;
         assert !SceneComposer.validCloud(null) && SceneComposer.validCloud(doom);
+        // Adjusting a scene keeps to the lamps it was applied to, unless a room is named.
+        int[] bedroomScene = SceneComposer.composeCloud("Iron Man en mi cuarto", iron, names, null);
+        int[] adjusted = SceneComposer.composeCloud("más cálido", iron, names, bedroomScene);
+        assert adjusted[0] == 0 && adjusted[1] > 0 && adjusted[2] == 0 && adjusted[3] > 0 && adjusted[4] == 0;
+        assert SceneComposer.composeCloud("más cálido en el jardín", iron, names, bedroomScene)[0] > 0;
+        assert SceneComposer.composeCloud("todo más cálido", iron, names, bedroomScene)[0] > 0;
+        assert SceneComposer.composeCloud("como Hulk", iron, names, bedroomScene)[0] > 0;
+        assert WizRules.name("a1b2c3d4eeff", "ESP01_SHRGB1C_31", " Cuarto ").equals("Cuarto");
+        assert WizRules.name("a1b2c3d4eeff", "ESP01_SHRGB1C_31", "").equals("WiZ EEFF · ESP01_SHRGB1C_31");
+        assert WizRules.name("ab", "", null).equals("WiZ AB");
+        assert WizRules.colorable("ESP01_SHRGB1C_31") && !WizRules.colorable("ESP56_SHTW1C_01");
+        eventsGetTheirOwnThread();
         demo();
         release(false);
         release(true);
@@ -167,6 +179,24 @@ public class LightsTest {
             assert home.notice() == 0 && home.noticeMessage().isEmpty();
         }
         System.out.println("Light provider and release timing passed");
+    }
+
+    // A provider's event stream blocks for good, so it must not hold a command thread.
+    private static void eventsGetTheirOwnThread() throws Exception {
+        var thread = new java.util.concurrent.atomic.AtomicReference<String>();
+        var stopped = new java.util.concurrent.CountDownLatch(1);
+        TestLights listening = new TestLights() {
+            @Override public void observe(java.util.function.Consumer<String> changed) throws Exception {
+                thread.set(Thread.currentThread().getName());
+                try { Thread.sleep(60_000); } finally { stopped.countDown(); }
+            }
+        };
+        try (Home home = new Home(listening)) {
+            home.active = true;
+            await(() -> thread.get() != null);
+            assert thread.get().equals("lights-observer");
+        }
+        assert stopped.await(2, java.util.concurrent.TimeUnit.SECONDS);
     }
 
     private static void colorMath() {

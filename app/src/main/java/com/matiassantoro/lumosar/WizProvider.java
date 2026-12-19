@@ -39,6 +39,10 @@ final class WizProvider implements LightProvider {
 
     WizProvider(Context context) { app = context.getApplicationContext(); }
 
+    static android.content.SharedPreferences names(Context context) {
+        return context.getSharedPreferences("wiz_names", Context.MODE_PRIVATE);
+    }
+
     @Override public String displayName() { return "WiZ"; }
     @Override public String discoveryErrorMessage() {
         return "No se encontraron bombitas WiZ. Conectalas al Wi-Fi con la app WiZ y activá " +
@@ -55,7 +59,7 @@ final class WizProvider implements LightProvider {
                 if (config == null) continue;
                 String mac = normalizeMac(config.optString("mac", bulb.getKey()));
                 String model = config.optString("moduleName", "");
-                boolean colorable = model.toUpperCase(Locale.ROOT).contains("RGB");
+                boolean colorable = WizRules.colorable(model);
                 String id = "wiz:" + mac;
                 result.put(id, new Device(id, bulb.getValue(), mac, model, colorable));
             } catch (Exception e) {
@@ -66,9 +70,7 @@ final class WizProvider implements LightProvider {
         devices.putAll(result);
         List<Light> lights = new ArrayList<>();
         for (Device device : result.values()) {
-            String suffix = device.mac().length() >= 4
-                ? device.mac().substring(device.mac().length() - 4).toUpperCase(Locale.ROOT) : device.mac();
-            String name = device.model().isBlank() ? "WiZ " + suffix : "WiZ " + suffix + " · " + device.model();
+            String name = WizRules.name(device.mac(), device.model(), names(app).getString(device.id(), ""));
             lights.add(new Light(device.id(), name, device.colorable()));
         }
         lights.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
@@ -228,5 +230,12 @@ final class WizProvider implements LightProvider {
     }
 
     @Override public boolean unreachable(String id) { return offline.contains(id); }
-    @Override public boolean identify(String id) { return false; }
+    /** Blinks by toggling once; turning a WiZ bulb back on restores its color. */
+    @Override public boolean identify(String id) throws Exception {
+        Device device = device(id);
+        boolean on = read(id) != OFF;
+        request(device, "setPilot", new JSONObject().put("state", !on));
+        Thread.sleep(700);
+        return accepted(request(device, "setPilot", new JSONObject().put("state", on)));
+    }
 }

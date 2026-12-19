@@ -72,7 +72,7 @@ struct LumosAR {
     Gesture gesture;
     SceneGesture scene;
     jmethodID listen, plan;
-    float cameraRead = -1, poseLogged = 0;
+    float cameraRead = -1;
     DropperGesture pipette;
     bool sampling = false;
     static constexpr int side = 65;  // ColorSample.SIDE
@@ -365,16 +365,6 @@ struct LumosAR {
             if (!radii[j])
                 return {};
         Hand h = recognize(joints, normal, hands.pose[i].pinch);
-        if (i == hands.primaryIndex() && !gesture.held && t - poseLogged > .25f) {
-            float w = std::clamp((joints[7] - joints[22]).length(), .055f, .095f);
-            auto r = [&](int a, int b) { return (joints[a] - joints[b]).length() / w; };
-            if (r(10, 0) > 1.2f) {
-                poseLogged = t;
-                LOG_INFO("L pose: index=%.2f middle=%.2f ring=%.2f little=%.2f thumbBase=%.2f thumbTip=%.2f "
-                         "l=%d pinch=%d fist=%d", r(10, 0), r(15, 0), r(20, 0), r(25, 0), r(5, 7), r(5, 10),
-                         h.lshape, h.pinch, h.fist);
-            }
-        }
         if (aim.status & XR_HAND_TRACKING_AIM_VALID_BIT_FB) {
             if ((!h.fist || (!setup && i != hands.primaryIndex())) &&
                 (aim.status & XR_HAND_TRACKING_AIM_INDEX_PINCHING_BIT_FB)) {
