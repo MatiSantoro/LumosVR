@@ -32,6 +32,8 @@ def models = [
     ['ggml-small-q5_1.bin', 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin',
      'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb']
 ]
+// -PcloudOnly leaves out the 1.2 GB local scene model; voice scenes then need a Bedrock key.
+if (project.hasProperty('cloudOnly')) models.removeIf { it[0].startsWith('Qwen') }
 def voiceAssets = layout.buildDirectory.dir('generated/voiceAssets')
 def prepareVoice = tasks.register('prepareVoice') {
     inputs.property('bundledModels', models.toString())

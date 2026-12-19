@@ -94,6 +94,10 @@ Try “Un bosque encantado en el jardín”, “Una película de terror en el cu
 
 With a Bedrock API key on the headset, the transcript (not the audio) is sent to Amazon Bedrock in `us-east-1`, which picks the colors. Create the key in the Bedrock console, connect the headset by USB and run `./set-bedrock-key.sh`. Without a key, the bundled model below is used.
 
+### Smaller APK
+
+`./gradlew assembleDebug -PcloudOnly` leaves out the local scene model and saves about 1.2 GB. Voice scenes then need a Bedrock key; transcription still runs on the headset.
+
 ### Offline inference
 
 The build downloads versioned sources and model weights with SHA-256 checks. The APK bundles multilingual Whisper Small Q5_1 and Qwen3 1.7B Q4_K_M. Allow about 1.5 GB for the APK and another 1.5 GB for the private model files unpacked on first voice use. The app runs CPU inference on a background worker with three threads, one model at a time. No Bedrock credentials, server or runtime model download are needed.

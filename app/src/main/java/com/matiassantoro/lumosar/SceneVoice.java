@@ -140,6 +140,10 @@ final class SceneVoice {
             File whisper = prepare(WHISPER,ticket);
             // With a Bedrock key the colors come from the cloud; otherwise from the bundled model.
             String key = BedrockClient.key(app);
+            if (key == null && !java.util.Arrays.asList(app.getAssets().list("")).contains(QWEN)) {
+                problem = "Este APK no trae el modelo local. Cargá una API key de Bedrock con set-bedrock-key.sh.";
+                return;
+            }
             File qwen = key == null ? prepare(QWEN,ticket) : null;
             problem = "No pude iniciar la voz. Revisá el permiso del micrófono.";
             short[] pcm = new short[RATE*9];
