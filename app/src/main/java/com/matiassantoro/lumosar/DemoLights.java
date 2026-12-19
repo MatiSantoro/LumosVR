@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 final class DemoLights implements LightProvider {
+    @Override public String displayName() { return "demo"; }
     private final List<Light> lights = Arrays.asList(
         new Light("demo.floor", "Floor lamp", true),
         new Light("demo.desk", "Desk lamp", true),

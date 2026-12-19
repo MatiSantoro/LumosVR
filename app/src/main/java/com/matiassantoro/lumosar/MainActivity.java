@@ -1,12 +1,15 @@
 package com.matiassantoro.lumosar;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.graphics.*;
 import android.os.Bundle;
 import android.view.WindowManager;
 import android.util.Log;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -70,15 +73,72 @@ public final class MainActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        LightProvider provider;
-        try {
-            provider = HueBridgeProvider.configured(this);
-        } catch (Exception e) {
-            Log.e("Lumos AR", "Could not load the saved Hue Bridge configuration", e);
-            provider = null;
-        }
-        startXR(provider == null ? new DemoLights() : provider);
-        if(provider==null)startHueSetup();
+        showProviderChooser();
+    }
+
+    private void showProviderChooser() {
+        List<LightProviderRegistry.Entry> entries = LightProviderRegistry.entries();
+        String[] choices = entries.stream()
+            .map(entry -> entry.title() + " — " + entry.description())
+            .toArray(String[]::new);
+        String selected = getSharedPreferences("providers", MODE_PRIVATE).getString("selected", "hue");
+        AtomicInteger choice = new AtomicInteger(LightProviderRegistry.indexOf(selected));
+        new AlertDialog.Builder(this)
+            .setTitle("Conectar luces")
+            .setMessage("Elegí cómo conectar tus bombitas. Podés cambiar el proveedor cuando abras Lumos.")
+            .setSingleChoiceItems(choices, choice.get(), (dialog, which) -> choice.set(which))
+            .setNegativeButton("Salir", (dialog, which) -> finish())
+            .setPositiveButton("Conectar", (dialog, which) -> {
+                LightProviderRegistry.Entry entry = entries.get(choice.get());
+                getSharedPreferences("providers", MODE_PRIVATE).edit().putString("selected", entry.id()).apply();
+                entry.start(this);
+            })
+            .setCancelable(true)
+            .show();
+    }
+
+    void connectDemo() { startXR(new DemoLights()); }
+
+    void connectHue() {
+        HueBridgeProvider provider = null;
+        try { provider = HueBridgeProvider.configured(this); }
+        catch (Exception e) { Log.e("Lumos AR", "Could not load the saved Hue Bridge configuration", e); }
+        if (provider == null) startHueSetup();
+        else startXR(provider);
+    }
+
+    void connectWiz() {
+        ProgressDialog progress = new ProgressDialog(this);
+        progress.setTitle("Buscando luces WiZ");
+        progress.setMessage("Buscando bombitas en la red local…");
+        progress.setIndeterminate(true);
+        progress.setCancelable(false);
+        progress.show();
+        setupIo.execute(() -> {
+            WizProvider provider = new WizProvider(this);
+            Exception failure = null;
+            try { provider.discover(); }
+            catch (Exception e) { failure = e; }
+            Exception error = failure;
+            runOnUiThread(() -> {
+                if (closing || isFinishing()) { progress.dismiss(); return; }
+                progress.dismiss();
+                if (error != null) {
+                    Log.w("Lumos AR", "WiZ discovery failed", error);
+                    new AlertDialog.Builder(this)
+                        .setTitle("No encontramos bombitas WiZ")
+                        .setMessage("Configurá las luces primero en la app WiZ. En la app WiZ, activá " +
+                            "Permitir comunicación local en Ajustes > Seguridad. Quest y las bombitas " +
+                            "deben estar en la misma red Wi-Fi, sin red de invitados ni aislamiento de dispositivos.")
+                        .setNegativeButton("Elegir otro proveedor", (dialog, which) -> showProviderChooser())
+                        .setPositiveButton("Reintentar", (dialog, which) -> connectWiz())
+                        .show();
+                    return;
+                }
+                setupMessage = "";
+                startXR(provider);
+            });
+        });
     }
     @Override
     public void onResume() {

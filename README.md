@@ -4,7 +4,7 @@ Move light between lamps with your hands on Meta Quest 3. Place a marker on each
 
 ![A hand pulls purple light from a floor lamp and throws it into a lamp above the sofa.](docs/light-transfer.gif)
 
-Lumos currently controls Philips Hue lights through a compatible Hue Bridge on the local network. During initial setup, it shows three simulated lamps until the Bridge is paired.
+Lumos controls Philips Hue lights through a Bridge and WiZ lights directly over Wi-Fi. Choose a provider when the app opens. A demo provider is available for trying the gestures without physical lights.
 
 This is an independent continuation based on [Ardov’s original Lumos AR project](https://github.com/ardov/lumos-ar). It adds Hue control, spatial tools and voice features. New contributions are licensed under Apache-2.0. The original project’s MIT notice is preserved in [THIRD_PARTY_NOTICES/ARDOV_LUMOS_AR_MIT_LICENSE.txt](THIRD_PARTY_NOTICES/ARDOV_LUMOS_AR_MIT_LICENSE.txt).
 
@@ -135,7 +135,7 @@ As you hold your fist closed, particles move toward your knuckles. Lumos reads t
 
 ## Connect your own lights
 
-Implement [LightProvider](app/src/main/java/com/matiassantoro/lumosar/LightProvider.java). Use [DemoLights](app/src/main/java/com/matiassantoro/lumosar/DemoLights.java) as an example. In [MainActivity](app/src/main/java/com/matiassantoro/lumosar/MainActivity.java), replace `new DemoLights()` with your provider.
+Implement [LightProvider](app/src/main/java/com/matiassantoro/lumosar/LightProvider.java) and register its connection flow in [LightProviderRegistry](app/src/main/java/com/matiassantoro/lumosar/LightProviderRegistry.java). Use [DemoLights](app/src/main/java/com/matiassantoro/lumosar/DemoLights.java) as a provider example. The registry makes the provider available in the launch chooser.
 
 | Method | What to return |
 | --- | --- |
@@ -151,21 +151,27 @@ For example, a [Home Assistant REST API](https://developers.home-assistant.io/do
 - Read a lamp with `GET /api/states/<entity_id>`.
 - Send commands with `POST /api/services/light/turn_on` and `POST /api/services/light/turn_off`.
 
-### Compatibility and Philips Hue setup
+### Choose a light provider
 
-The current app has a **Philips Hue Bridge provider only**. It does not connect directly to WiZ bulbs or other brands. Other lights need a separate `LightProvider` integration; a third-party light may work only if a compatible Hue Bridge exposes it as a Hue light resource, and that setup is not tested here.
+At launch, select **Philips Hue**, **WiZ** or **Demo**. The provider list and connection flows live in [LightProviderRegistry](app/src/main/java/com/matiassantoro/lumosar/LightProviderRegistry.java). Providers implement [LightProvider](app/src/main/java/com/matiassantoro/lumosar/LightProvider.java); adding another brand means implementing discovery, state reads and commands for that brand's API, then registering its setup flow. Smart lights do not share one universal discovery or pairing protocol.
 
-Lumos automatically searches the local network for a Hue Bridge using mDNS (`_hue._tcp`). After you press the Bridge’s physical button to pair, it reads the Bridge’s individual light resources through Hue CLIP v2. Color control is available for lights that report Hue’s `xy` color capability; other discovered lights can be represented as white/on-off lights. The app does not infer where a bulb is in the room from its Bridge data. Use Lumos’s guided spatial scan to map each physical bulb in the Quest’s coordinate space.
+### Philips Hue
 
-For first setup:
+Lumos automatically searches the local network for a Hue Bridge using mDNS (`_hue._tcp`). After you press the Bridge’s physical button to pair, it reads the Bridge’s individual light resources through Hue CLIP v2. Color control is available for lights that report Hue’s `xy` color capability; other discovered lights can be represented as white/on/off lights.
 
-1. Connect the Hue Bridge to the home router by Ethernet and power it on.
-2. Connect Quest to the same local network. Avoid guest Wi-Fi, client isolation or separate VLANs that block local discovery. The network needs to allow mDNS and Quest-to-Bridge HTTPS traffic.
-3. Start Lumos and wait for the pairing prompt. Press the round button on the Bridge when asked. If several Bridges are found, the app currently tries the first one; it does not show a Bridge picker.
-4. After pairing, Lumos restarts and loads the Hue lights automatically. The app key is encrypted with Android Keystore on the headset.
-5. In Lumos placement mode, run the guided scan and identify each bulb by its brief Hue pulse. Scan the bulb from two positions so Lumos can estimate its physical location. Repeat for the bulbs in each room or garden area.
+For setup, connect the Hue Bridge to the router by Ethernet and power it on. Connect Quest to the same local network, choose Philips Hue in Lumos, and press the Bridge’s round button when asked. Avoid guest Wi-Fi, client isolation or VLANs that block local discovery or HTTPS traffic. If several Bridges are found, Lumos currently tries the first one; it does not show a Bridge picker.
 
-The Quest sends commands to the Bridge over HTTPS. The Bridge relays them to its paired devices. If a bulb is missing, check that the Hue app can see it and that it is paired to this Bridge. If a command is not confirmed, check power and connectivity in the Hue app. Spatial positions are stored by Lumos on the headset, separately from Hue.
+After pairing, Lumos restarts and loads the Hue lights automatically. It encrypts the Bridge app key with Android Keystore on the headset. The Quest sends commands over HTTPS, and the Bridge communicates with its paired bulbs.
+
+### WiZ without a Bridge
+
+WiZ bulbs join Wi-Fi directly, so they do not need a Hue Bridge or another hub. Set up each bulb in the WiZ app first, then enable **Allow local communication** under the app’s security settings. Connect the Quest and bulbs to the same local network and choose WiZ in Lumos. Lumos broadcasts a local discovery request over UDP and controls the discovered bulbs on the LAN. WiZ documents its local control API; local device communication uses UDP ports 38899 and 38900. [WiZ local control API](https://gitlab.com/wizlighting/wiz-local-control) · [WiZ network requirements](https://assets.wizconnected.com/manuals/WiZ-Network-Configuration-v2-01162024.pdf).
+
+Guest networks, device isolation, VLANs or router rules that block local UDP broadcast can prevent discovery. If Lumos finds no lights, check the WiZ app’s local communication setting and network first. WiZ camera products do not expose this local light API. Lumos identifies color-capable WiZ bulbs from their reported model; white-only models can be switched and dimmed.
+
+### Map lights in the room
+
+Hue and WiZ discovery finds lights on the network, but neither protocol gives Lumos their exact positions in your room. After connecting, use the guided spatial scan in placement mode. Identify each bulb by its brief pulse, measure it from two viewpoints and save the position. The headset stores these spatial positions separately from the light provider.
 
 `HueBridgeProvider` validates the leaf certificate chain against the Hue root CAs and checks that the certificate common name matches the discovered Bridge ID. The root certificate bundle is from the [Hue application design guidance](https://developers.meethue.com/develop/application-design-guidance/using-https/). The discovery approach follows Hue's recommendation to use mDNS rather than deprecated UPnP discovery ([Hue API update](https://developers.meethue.com/new-hue-api/)).
 

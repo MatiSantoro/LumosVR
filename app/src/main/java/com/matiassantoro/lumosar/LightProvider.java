@@ -8,6 +8,14 @@ import java.util.function.Consumer;
 public interface LightProvider {
     int UNKNOWN = -1, OFF = 0, WHITE = 0xffda99;
 
+    /** Name shown in connection and error messages. */
+    default String displayName() { return "proveedor de luces"; }
+
+    /** User-facing hint when discovery returns no devices. */
+    default String discoveryErrorMessage() {
+        return "No se encontraron luces de " + displayName() + ". Revisá la conexión de red.";
+    }
+
     /** Keep each ID stable so the app can restore the light's position. */
     record Light(String id, String name, boolean colorable) {}
 

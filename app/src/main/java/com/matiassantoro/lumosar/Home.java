@@ -64,9 +64,9 @@ final class Home implements AutoCloseable {
             found = provider.discover();
             if (found.isEmpty()) throw new IllegalStateException("No lights");
         } catch (Exception e) {
-            Log.e("LumosHue", "Could not discover Hue bulbs", e);
+            Log.e("LumosLights", "Could not discover lights from " + provider.displayName(), e);
             unavailable = true;
-            warningMessage = "No se pudieron cargar las bombitas Hue. Revisá la conexión con el Bridge.";
+            warningMessage = provider.discoveryErrorMessage();
             if (!io.isShutdown()) io.schedule(this::discover, 8, TimeUnit.SECONDS);
             return;
         }
@@ -79,7 +79,7 @@ final class Home implements AutoCloseable {
         lamps = result;
         unavailable = false;
         warningMessage = "";
-        Log.i("LumosHue", "Home loaded " + result.length + " Hue bulbs");
+        Log.i("LumosLights", "Loaded " + result.length + " lights from " + provider.displayName());
         if(observing.compareAndSet(false,true))io.execute(()->{
             try { provider.observe(id->{
                 Lamp[] snapshot=lamps;

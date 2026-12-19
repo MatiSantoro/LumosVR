@@ -60,6 +60,11 @@ final class HueBridgeProvider implements LightProvider {
     private long nextConnectivityCheck;
     private final Map<String, HueColor.Gamut> gamuts = new ConcurrentHashMap<>();
 
+    @Override public String displayName() { return "Philips Hue"; }
+    @Override public String discoveryErrorMessage() {
+        return "No se pudieron cargar las luces Hue. Revisá que el Bridge esté encendido y en la misma red.";
+    }
+
     HueBridgeProvider(Context context, String ip, String bridgeId, InputStream hueRootCa) throws Exception {
         this.app = context.getApplicationContext();
         this.ip = ip;
